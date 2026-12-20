@@ -393,7 +393,7 @@ class PaperCliAndSurfaceTests(unittest.TestCase):
         self.assertIn("paper_state_schema", contract)
         self.assertIn("slides.tex", contract)
         self.assertIn("quiz-log.md", contract)
-        self.assertEqual(manifest["version"], "3.0.0")
+        self.assertEqual(manifest["version"], "3.1.0")
 
 
 if __name__ == "__main__":

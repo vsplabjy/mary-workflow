@@ -9,7 +9,7 @@ Shared rules: [task policy](../../references/task-policy.md) and [VSP Git contra
 
 ## Workflow
 
-1. **Read targeted context**: check `AGENTS.md`, `CLAUDE.md`, or `.mary-workflow/handoff.md` if present, then inspect only the directly relevant source/config files. Avoid blind whole-repo scans.
+1. **Read targeted context**: check `AGENTS.md`, `CLAUDE.md`, or `.mary-workflow/handoff.md` if present, then inspect only the directly relevant source/config files. Check [relevant lessons](../context/SKILL.md) before proposing a prior approach. Avoid blind whole-repo scans.
 2. **Clarify only blocking unknowns**: if critical requirements, resource targets, or irreversible choices are genuinely ambiguous, ask concise direct questions and wait; otherwise state reasonable assumptions upfront.
 3. **Output a clear Markdown plan in chat** containing:
    - Goal & non-goals

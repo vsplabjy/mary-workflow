@@ -1,7 +1,7 @@
 interface:
   display_name: "Mary Workflow"
   short_description: "Lightweight dev, VSP Git flow, and multi-server runs"
-  default_prompt: "Use $mary-workflow: /mw-quick for autonomous dev with VSP Git flow, /mw-cluster for multi-server GPU/FPGA runs from komeijisuika, /mw-experiment for local runs, or learning, paper and Notion workflows."
+  default_prompt: "Use $mary-workflow: /mw-quick for autonomous dev with VSP Git flow, /mw-cluster for multi-server GPU/FPGA runs from komeijisuika, /mw-research for research decisions, /mw-experiment for local runs, or learning, paper and Notion workflows."
 
 policy:
   allow_implicit_invocation: true

@@ -7,7 +7,7 @@ description: Complete a development task, fix, or document/config edit directly 
 
 Shared rules: [task policy](../../references/task-policy.md) and [VSP Git contract](../../references/git-contract.md).
 
-Read `AGENTS.md` / `CLAUDE.md` or `.mary-workflow/handoff.md` first if present, then inspect the relevant files directly. Make the authorized change with full autonomy over implementation path—work solo for coupled edits, or use native subagents / `git worktree` when a clean parallel split genuinely helps. Ask only for material scope or irreversible resource decisions that cannot be inferred.
+Read `AGENTS.md` / `CLAUDE.md` or `.mary-workflow/handoff.md` first if present, then inspect the relevant files directly. For recurring problems, reuse and update [project lessons](../context/SKILL.md). Make the authorized change with full autonomy over implementation path—work solo for coupled edits, or use native subagents / `git worktree` when a clean parallel split genuinely helps. Ask only for material scope or irreversible resource decisions that cannot be inferred.
 
 ## Verify and ship cleanly
 

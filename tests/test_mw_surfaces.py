@@ -21,7 +21,7 @@ class GeneratedSurfacesTests(unittest.TestCase):
             self.assertIn(f"skills/{skill}/SKILL.md", outputs[ROOT / f"commands/{command}.md"])
         for removed in ("mw-init", "mw-run", "mw-status", "mw-stop", "mw-debug", "mw-cycle", "mw-model"):
             self.assertNotIn(removed, COMMAND_SKILLS)
-        for active in ("mw-quick", "mw-plan", "mw-context", "mw-experiment", "mw-cluster", "mw-paper", "mw-notion", "mw-review", "slide-learning"):
+        for active in ("mw-quick", "mw-research", "mw-plan", "mw-context", "mw-experiment", "mw-cluster", "mw-paper", "mw-notion", "mw-review", "slide-learning"):
             self.assertIn(active, COMMAND_SKILLS)
         self.assertEqual(COMMAND_SKILLS["mw-review"], "exam-review")
         self.assertEqual(COMMAND_SKILLS["slide-learning"], "slide-to-lecture")

@@ -1,6 +1,6 @@
 ---
 name: mary-workflow
-description: Lightweight project development, VSP Git collaboration, and single/multi-server experiment workflow with high AI autonomy. Use /mw-quick for direct edits, /mw-plan for lightweight plans, /mw-context for handoff, /mw-experiment for settled-method runs, and /mw-cluster for Hub-and-Spoke multi-server GPU/FPGA jobs. Also routes /mw-learn, /mw-exam, /mw-paper, /mw-notion and /mw-humanize.
+description: Lightweight project development, VSP Git collaboration, and single/multi-server experiment workflow with high AI autonomy. Use /mw-quick for direct edits, /mw-plan for lightweight plans, /mw-context for handoff and lessons, /mw-research for research decisions and bounded auto-research, /mw-experiment for settled-method runs, and /mw-cluster for Hub-and-Spoke multi-server GPU/FPGA jobs. Also routes /mw-learn, /mw-exam, /mw-paper, /mw-notion and /mw-humanize.
 ---
 
 # Mary Workflow
@@ -22,6 +22,7 @@ Work from the user's project root. Load only the relevant skill:
 | `/mw-quick`, coding, bug fixes, docs/config edits | `skills/quick/SKILL.md` | direct autonomous edits, targeted checks, VSP Git workflow |
 | `/mw-plan`, design before coding | `skills/plan/SKILL.md` | concise Markdown plan in chat (optional `.mary-workflow/plan.md`) |
 | `/mw-context`, new session handoff | `skills/context/SKILL.md` | progressive `AGENTS.md` / `CLAUDE.md` / `.mary-workflow/handoff.md` |
+| `/mw-research`, hypotheses, ablations, research decisions | `skills/research/SKILL.md` | evidence, limitations, next test or authorized bounded trials |
 | `/mw-experiment`, local settled-method runs | `skills/experiment/SKILL.md` | immediate run, status, stop, compare, or autonomous `exp/*` loop |
 | `/mw-cluster`, scarce GPUs or multi-server GPU/FPGA jobs | `skills/cluster/SKILL.md` | Hub-and-Spoke (`komeijisuika` -> `genesis`/`ark`/`enoch`/`shinar`) probe, sync, run, relay |
 

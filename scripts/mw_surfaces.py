@@ -9,11 +9,12 @@ import json
 from pathlib import Path
 import re
 
-CONTRACT_VERSION = "3.0"
+CONTRACT_VERSION = "3.1"
 COMMAND_SKILLS = {
     "mw-quick": "quick",
     "mw-plan": "plan",
     "mw-context": "context",
+    "mw-research": "research",
     "mw-experiment": "experiment",
     "mw-cluster": "cluster",
     "mw-learn": "lecture-learning",

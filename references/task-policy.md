@@ -10,6 +10,7 @@ This is the maintained source for process selection, AI autonomy, VSP Git collab
 
 - **Discussion and read-only requests** stay read-only.
 - **Coding, bug fixes, docs, and config edits**: execute directly (`skills/quick/SKILL.md`) with targeted checks and VSP Git collaboration ([git-contract.md](git-contract.md)). For larger designs, sketch a concise Markdown plan first (`skills/plan/SKILL.md`).
+- **Research questions, ablations and autonomous optimization**: use `skills/research/SKILL.md` to interpret evidence and choose trials. Keep formal paper work under its own contracts.
 - **Local settled-method experiments**: use `skills/experiment/SKILL.md` (`scripts/mw_experiment.py`). Reuse agreed commands, configs, and budgets without pre-launch repo hashes.
 - **Cross-server / scarce-GPU / FPGA jobs**: use `skills/cluster/SKILL.md` (`scripts/mw_cluster.py` and [cluster-contract.md](cluster-contract.md)) from Hub `komeijisuika` to orchestrate `genesis`, `ark`, `enoch`, `shinar`, `eden`, and `tubal`.
 - **Content workflows**: lecture notes, slide notes, exam review, paper reading, Chinese prose polishing, and Notion tasks run directly under their own skill.
@@ -31,7 +32,8 @@ This is the maintained source for process selection, AI autonomy, VSP Git collab
 
 Read persisted context progressively before broad file exploration:
 1. Repository-root `AGENTS.md` or `CLAUDE.md` (if present).
-2. Plain Markdown `.mary-workflow/handoff.md` (if present) via `skills/context/SKILL.md`.
+2. Relevant project lessons or negative results when they could affect the decision (see `skills/context/SKILL.md`).
+3. Plain Markdown `.mary-workflow/handoff.md` (if present) via `skills/context/SKILL.md`.
 
 Keep workflow-only logs, handoff notes, experiment runs, cluster manifests, and research state inside the exact ignored directories `/.mary-workflow/`, `/.mary-workflow-worker/`, `/.mary-research/`, and `/.vspi/` (via `mw_runtime.ensure_workflow_gitignore`). Never broadly ignore product `reports/`, `outputs/`, `docs/`, or `openspec/`.
 

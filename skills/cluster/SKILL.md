@@ -21,13 +21,13 @@ Read [cluster contract](../../references/cluster-contract.md) and [VSP Git contr
    ```
 3. **Sync code cleanly** (prefer Git on a working/exp branch; use `rsync` for rapid local iteration):
    ```bash
-   python "$MARY_WORKFLOW/scripts/mw_cluster.py" sync --node genesis --remote-dir ~/scratch/my-proj --mode git --branch exp/ablation
-   python "$MARY_WORKFLOW/scripts/mw_cluster.py" sync --node ark --remote-dir ~/scratch/my-proj --mode rsync
+   python "$MARY_WORKFLOW/scripts/mw_cluster.py" sync --node genesis --remote-dir '~/scratch/my-proj' --mode git --branch exp/ablation
+   python "$MARY_WORKFLOW/scripts/mw_cluster.py" sync --node ark --remote-dir '~/scratch/my-proj' --mode rsync
    ```
 4. **Launch detached jobs across available nodes/GPUs** (literal argv after `--`):
    ```bash
    python "$MARY_WORKFLOW/scripts/mw_cluster.py" run \
-     --node genesis --remote-dir ~/scratch/my-proj --gpu 2,3 --sync rsync \
+     --node genesis --remote-dir '~/scratch/my-proj' --gpu 2,3 --sync rsync \
      -- python train.py --lr 1e-4
    ```
    For `shinar` FPGA runs, pass `--env "source /opt/xilinx/setup_shinar.sh"` and inspect `xrt-smi examine` before flashing.
@@ -42,6 +42,8 @@ Read [cluster contract](../../references/cluster-contract.md) and [VSP Git contr
 
 ## Operating Rules
 
+- For rsync code sync use tracked working files plus explicit `--include-file path` entries only. Check `sync --dry-run` first. Use fresh directories when stale files might affect an experiment.
+- Reconcile missing acknowledgements by run ID with `status`. Never blindly relaunch. Check the observed remote revision and dirty flag before comparing. For budgeted research decisions see [research](../research/SKILL.md).
 - Report observed status, node, GPU assignment, run ID, log/output paths, and `attach_cmd` honestly in chat.
 - If a spoke is unreachable over SSH, report the failure; never fabricate `completed` or passing metrics.
 - If running directly inside a spoke instead of `komeijisuika`, execute locally with `mw_experiment.py` and inform the user that cross-spoke dispatch/relay requires running from the Hub.

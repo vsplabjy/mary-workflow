@@ -1,0 +1,1 @@
+Historical snapshot of the retired planning runtime. These documents describe the old frozen-plan protocol. Current behavior is defined by [the router](../../../SKILL.md) and [shared policy](../../../references/task-policy.md).

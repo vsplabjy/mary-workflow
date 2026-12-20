@@ -1,7 +1,7 @@
 {
   "name": "mary-workflow",
-  "version": "3.0.0",
-  "description": "Lightweight AI development with default VSP Git collaboration, local experiments, Hub-and-Spoke multi-server orchestration, learning, paper and Notion workflows.",
+  "version": "3.1.0",
+  "description": "Lightweight AI development with default VSP Git collaboration, research decisions, local experiments, Hub-and-Spoke multi-server orchestration, learning, paper and Notion workflows.",
   "author": {
     "name": "Mary Workflow",
     "url": "https://github.com/vsplabjy/mary-workflow"
@@ -33,7 +33,7 @@
   "interface": {
     "displayName": "Mary Workflow",
     "shortDescription": "Lightweight dev, VSP Git flow, local & multi-server GPU/FPGA runs",
-    "longDescription": "Mary Workflow provides autonomous direct development following VSP Git standards, lightweight planning and handoff, local Linux experiment supervision, Hub-and-Spoke cross-server GPU/FPGA orchestration from komeijisuika, and independent learning, paper, and Notion workflows.",
+    "longDescription": "Mary Workflow provides autonomous direct development following VSP Git standards, lightweight planning, lessons and bounded research trials, local Linux experiment supervision, Hub-and-Spoke cross-server GPU/FPGA orchestration from komeijisuika, and independent learning, paper, and Notion workflows.",
     "developerName": "Mary Workflow",
     "category": "Coding",
     "capabilities": [
@@ -45,7 +45,7 @@
     "defaultPrompt": [
       "/mw-quick Fix the issue, verify with tests, and commit on a working branch.",
       "/mw-cluster Probe genesis/ark/enoch/shinar GPUs and launch the agreed run.",
-      "/mw-experiment Run the agreed configuration with the assigned resources.",
+      "/mw-research Judge the evidence and propose the next affordable control.",
       "/mw-paper read <paper URL>",
       "/mw-notion Organize this page and verify the result."
     ],

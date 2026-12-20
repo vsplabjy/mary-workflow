@@ -56,6 +56,7 @@ Manage independent paper states, close reading, grounded summaries, research sli
    - use Beamer `columns` or equivalent paired minipages on at least two pages, sizing panels from the content and Figure aspect ratio;
    - inspect `figure_assets` in `artifacts/slides-context.json`. `prepare-slides` automatically materializes usable original visuals under `figures/`: it prefers the matching LaTeX asset and otherwise renders the original PDF page containing the caption. Pair each selected Figure's exact JSON locator comment with `\MaryFigure{path}{id}{caption}`; use the recorded path when present and an empty path only when no asset exists. Never fabricate or fetch a replacement;
    - run `lint-slides --audit-pdf` after authoring or changing media; repair every structure, reference, caption, media, capacity, compilation-log, PDF-geometry, overlap, or blank-page failure;
+   - inspect the rendered pages at presentation size when vision is available. Check whether a listener can follow the method, read figure labels and understand what each comparison shows. Repair crowded pages or tiny source figures and repeat the audit. Disclose any missing visual inspection separately from the automated PDF result.
    - run `complete-slides` only after lint passes; it always recompiles and audits `build/slides.pdf`, then records fingerprint-bound source/PDF evidence.
 15. Treat `assets/beamer/` as the pinned offline runtime used by P5. Read `references/beamer-assets-contract.md` before modifying it.
 16. For `/mw-paper quiz [paper-id]`:

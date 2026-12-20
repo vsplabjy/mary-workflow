@@ -26,10 +26,7 @@ python "$MARY_WORKFLOW/scripts/mw_experiment.py" run --config configs/train.yaml
 
 ## Autonomous experiment loops (when authorized)
 
-When the user asks to iterate or optimize an experiment within a budget (inspired by `autoresearch`):
-- Isolate on an `exp/<topic>` Git branch per `references/git-contract.md`.
-- Run bounded trials, compare real finite metrics via `compare`, keep commits that improve verified metrics, and revert or branch away from regressions cleanly.
-- Never exceed compute/time budgets, ignore `USER_STOP`, or commit datasets/large checkpoints to Git.
+For autonomous optimization or deciding what to test next, use [research](../research/SKILL.md) for budgets, comparable trials and decisions. Keep this runner for execution.
 
 ## Observe, stop, compare, audit
 
