@@ -42,7 +42,7 @@ for pdf in "$@"; do
   ' "$work/text.json" > "$work/text.tsv"
 
   awk '
-    /<page mediabox=/ {
+    /<page[[:space:]][^>]*mediabox=/ {
       page++
       line = $0
       sub(/^.*mediabox="/, "", line); sub(/".*$/, "", line)
@@ -67,6 +67,11 @@ for pdf in "$@"; do
       printf "%d\t%.6f\t%.6f\t%.6f\t%.6f\n", page, xmin, ymin, xmax, ymax > images
     }
   ' pages="$work/pages.tsv" images="$work/images.tsv" "$work/trace.xml"
+  expected=$(jq -e '.pages | length' "$work/text.json")
+  if [[ ! -s "$work/pages.tsv" || $(wc -l < "$work/pages.tsv") -ne "$expected" ]]; then
+    echo "$pdf: incomplete page geometry from mutool trace" >&2
+    exit 1
+  fi
   touch "$work/images.tsv"
 
   awk -v pdf="$pdf" '
