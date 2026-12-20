@@ -1,16 +1,16 @@
 ---
 name: quick
-description: Complete a small authorized fix, document edit or configuration change directly with one agent and relevant validation. Use /mw-quick or a bounded development request that does not need formal milestone/SDD acceptance.
+description: Complete a development task, fix, or document/config edit directly with high AI autonomy, real verification, and default VSP Git workflow. Use /mw-quick or for routine engineering tasks.
 ---
 
 # Direct work
 
-Shared rules: [task policy](../../references/task-policy.md).
+Shared rules: [task policy](../../references/task-policy.md) and [VSP Git contract](../../references/git-contract.md).
 
-Read persisted project context first, then the affected files and relevant dependencies. Make the authorized change and inspect the actual diff; update knowledge records at delivery per the shared policy. No full-project init, inventory coverage, SDD artifacts or worker dispatch is required. Ask only for scope or decisions that cannot reasonably be inferred. Planning-only and read-only requests retain their literal limits.
+Read `AGENTS.md` / `CLAUDE.md` or `.mary-workflow/handoff.md` first if present, then inspect the relevant files directly. Make the authorized change with full autonomy over implementation path—work solo for coupled edits, or use native subagents / `git worktree` when a clean parallel split genuinely helps. Ask only for material scope or irreversible resource decisions that cannot be inferred.
 
-Run the smallest meaningful checks affected by the change. Reuse trustworthy current test evidence; documentation edits do not require rerunning unrelated experiments. Ordinary failures can be repaired within the same authorized task and rechecked without creating DEBUGGING/fix milestones. Record the real failure and remedy in the delivery; do not weaken tests or acceptance. Report outcome, actual verification and remaining limits in chat.
+## Verify and ship cleanly
 
-Delegation follows the shared policy. Small edits need a deliberate diff review, not a manufactured second identity; a separate review is worth it for critical interfaces, migrations, evaluation-code changes or surprising results. Never call same-agent review independent.
-
-This entry does not change or accept formal state. Work already covered by an active frozen milestone/SDD change follows that contract; do not relabel it to evade scope, stop or acceptance. For a settled-method experiment use [experiment](../experiment/SKILL.md). For cross-cutting behavior changes needing durable specifications or formal acceptance use [plan](../plan/SKILL.md). Never initialize a full workflow solely to do a small edit. Do not commit, publish or mutate external services without applicable authorization.
+- Run the smallest meaningful checks affected by the change (`unittest`, `pytest`, build, `git diff --check`, etc.). Never weaken tests or hide failures; report actual commands and observed outcomes in chat.
+- Follow `references/git-contract.md` by default: inspect branch topology (`main` vs `develop` + `feature/*` vs solo branch), ensure `.gitignore` covers build/workflow artifacts, branch cleanly (`feature/*`, `fix/*`, `docs/*`) when appropriate, stage explicit paths (`git add -- <files>`), make clean atomic commits, and push working branches when helpful. Strictly honor shared-branch (`main`/`develop`) and secret redlines.
+- Update `.mary-workflow/handoff.md` only when cross-session continuity matters; report results concisely in chat.

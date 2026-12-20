@@ -9,7 +9,7 @@ Manage independent paper states, close reading, grounded summaries, research sli
 
 ## Procedure
 
-1. Work from the user's current project root; do not require `/mw-init`.
+1. Work from the user's current project root; paper pipelines are self-contained.
 2. Use `scripts/mw_paper.py` for every state read and mutation.
 3. Use `create`, `list`, `status`, and `apply-action` for low-level state operations.
 4. Require a canonical paper id and SHA-256 fingerprint contract.
@@ -20,8 +20,8 @@ Manage independent paper states, close reading, grounded summaries, research sli
    - `slides` depends on `summary`;
    - `quiz` depends on `read` and `summary`, not `slides`.
 7. Let source changes and stage resets mark already-started downstream stages `stale`; leave never-started stages `pending`.
-8. Do not require milestone run authorization for paper work. Paper state is independent from `.mary-workflow/` and survives workflow migration and cycle archive.
-9. Before producing learner-facing notes, read `references/paper-reading-contract.md` and `.mary-research/reading-profile.md` (create the profile through `/mw-init` or `ensure_reading_profile` if absent).
+8. Paper state is independent from `.mary-workflow/` and requires no separate plan approval.
+9. Before producing learner-facing notes, read `references/paper-reading-contract.md` and `.mary-research/reading-profile.md` (create the profile via `ensure_reading_profile` if absent).
 10. For `/mw-paper read <source>`:
    - accept a paper folder as well as an arXiv URL, HTML, or PDF; run `prepare-read --source <source>` (and `--paper-id` when needed);
    - read `artifacts/read-context.json`, `artifacts/parse-quality.json`, and all of `artifacts/source.md`;

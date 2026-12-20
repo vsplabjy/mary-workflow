@@ -42,7 +42,7 @@ The paper pipeline is independent from the v2.1 milestone state machine. It reus
             └── notion-context.json
 ```
 
-`/mw-paper` may create this directory before `/mw-init`. The main workflow remains authoritative only through `.mary-workflow/state.yaml`; each paper is authoritative through its own `state.json`. `/mw-init --reset` and `/mw-cycle` do not delete `.mary-research/`, and the v2.1 project scanner excludes it. `state.json` and `log.md` remain at the paper root; acquired sources and generated JSON sidecars must remain under `artifacts/`.
+`/mw-paper` initializes `.mary-research/` independently of `.mary-workflow/`. Each paper is authoritative through its own `state.json`. `state.json` and `log.md` remain at the paper root; acquired sources and generated JSON sidecars must remain under `artifacts/`.
 
 `prepare-slides` also installs a paper-local `Makefile`. Its `slide` target
 compiles the current `slides.tex` with the pinned ShanghaiTech VSP-Beamer theme,

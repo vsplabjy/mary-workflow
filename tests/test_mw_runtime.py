@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import os
 from pathlib import Path
 import stat
@@ -13,14 +12,6 @@ from unittest import mock
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from mary_workflow import (  # noqa: E402
-    apply_action,
-    default_state,
-    load_json_payload,
-    parse_json_payload as parse_workflow_json_payload,
-    read_state,
-    write_state,
-)
 from mw_runtime import (  # noqa: E402
     EnvelopeError,
     action_envelope_parts,
@@ -57,16 +48,6 @@ class EnvelopeRuntimeTests(unittest.TestCase):
         self.assertEqual(action_envelope_parts({"action": 7}), ("7", {}))
         with self.assertRaisesRegex(EnvelopeError, "^Action data must be an object\\.$"):
             action_envelope_parts({"action": "update", "data": []})
-
-    def test_workflow_adapter_keeps_system_exit_contract(self) -> None:
-        with self.assertRaises(SystemExit) as context:
-            parse_workflow_json_payload("not an action")
-        self.assertEqual(str(context.exception), "Invalid JSON action: no JSON object found.")
-
-        args = argparse.Namespace(file=None, json="[]")
-        with self.assertRaises(SystemExit) as context:
-            load_json_payload(args)
-        self.assertEqual(str(context.exception), "JSON action must be an object.")
 
 
 class PersistenceRuntimeTests(unittest.TestCase):
@@ -137,54 +118,6 @@ class PersistenceRuntimeTests(unittest.TestCase):
             "# Runtime Log\n\n"
             "- 2026-01-01T00:00:00+00:00 first\n"
             "- 2026-01-01T00:00:01+00:00 second\n",
-        )
-
-    def test_workflow_state_serialization_stays_byte_stable(self) -> None:
-        workflow = self.root / ".mary-workflow"
-        workflow.mkdir()
-        write_state(workflow, default_state(self.root, scan_project=False))
-        before = (workflow / "state.yaml").read_bytes()
-
-        write_state(workflow, read_state(workflow))
-
-        self.assertEqual((workflow / "state.yaml").read_bytes(), before)
-
-    def test_workflow_state_replace_failure_preserves_previous_state(self) -> None:
-        workflow = self.root / ".mary-workflow"
-        workflow.mkdir()
-        state = default_state(self.root, scan_project=False)
-        write_state(workflow, state)
-        before = (workflow / "state.yaml").read_bytes()
-        state["status"] = "changed"
-
-        with mock.patch("mw_runtime.os.replace", side_effect=OSError("replace failed")):
-            with self.assertRaisesRegex(OSError, "replace failed"):
-                write_state(workflow, state)
-
-        self.assertEqual((workflow / "state.yaml").read_bytes(), before)
-        self.assert_no_temporary_files(workflow / "state.yaml")
-
-    def test_invalid_action_data_keeps_rejection_state_and_log_path(self) -> None:
-        workflow = self.root / ".mary-workflow"
-        workflow.mkdir()
-        write_state(workflow, default_state(self.root, scan_project=False))
-
-        with self.assertRaises(SystemExit) as context:
-            apply_action(workflow, {"action": "update_project", "data": []})
-
-        self.assertTrue(str(context.exception).startswith(
-            "Rejected action update_project: Action data must be an object.\n"
-        ))
-        state = read_state(workflow)
-        self.assertEqual(state["rejected_actions"], 1)
-        recovery = state["runtime_meta"]["last_rejection"]
-        self.assertEqual(recovery["code"], "ACTION_REJECTED")
-        self.assertIn("update_project", recovery["allowed_actions"])
-        self.assertTrue(recovery["suggested_next"])
-        log = (workflow / "log.md").read_text(encoding="utf-8")
-        self.assertIn(
-            "rejected action=update_project phase=PLANNING reason=Action data must be an object.",
-            log,
         )
 
 

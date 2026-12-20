@@ -1,34 +1,34 @@
 ---
 name: mary-workflow
-description: Project development and experiment workflow with persisted context and evidence-based acceptance. Use /mw-context for docs-first handoff, /mw-quick for small changes, /mw-experiment for settled-method runs, and /mw-init, /mw-plan, /mw-run, /mw-status, /mw-stop, /mw-debug, /mw-cycle for formal milestones. Also routes /mw-learn, /mw-exam, /mw-paper, /mw-notion and /mw-humanize.
+description: Lightweight project development, VSP Git collaboration, and single/multi-server experiment workflow with high AI autonomy. Use /mw-quick for direct edits, /mw-plan for lightweight plans, /mw-context for handoff, /mw-experiment for settled-method runs, and /mw-cluster for Hub-and-Spoke multi-server GPU/FPGA jobs. Also routes /mw-learn, /mw-exam, /mw-paper, /mw-notion and /mw-humanize.
 ---
 
 # Mary Workflow
 
-Mary Workflow 3.0 separates coordination, worker deliverables, and runtime validation. Shared execution choices and host-setting rules are maintained in the policy below.
+Mary Workflow is a **lightweight, model-agnostic** agent workflow built on minimalist harness principles: **hard guardrails on outcomes and irreversible safety redlines, full AI autonomy on execution path**.
 
 ## Shared policy
 
-Read [task-policy.md](references/task-policy.md) once, then load only the relevant skill. It owns process selection, authorization, delegation, local records and shared delivery rules. Use direct work for bounded changes, experiment runs for settled methods, and formal milestones for explicit staged acceptance or already-bound work. Ordinary course notes and review are direct content tasks.
-
-Report results in chat; HTML reports only on explicit request or at formal milestone completion ([report-contract.md](references/report-contract.md)).
+Read [task-policy.md](references/task-policy.md) and [git-contract.md](references/git-contract.md) once, then load only the relevant skill. For multi-server GPU/FPGA work from Hub `komeijisuika`, also read [cluster-contract.md](references/cluster-contract.md). Report results concisely in chat.
 
 ## Routing
 
-Work from the user's project root. Load only the relevant subskill:
+Work from the user's project root. Load only the relevant skill:
+
+### Engineering & Compute
 
 | Request | Skill | Result |
 | --- | --- | --- |
-| `/mw-context`, new conversation about an existing project | `skills/context/SKILL.md` | docs-first overview, module introductions, handoff and incremental updates |
-| `/mw-experiment`, settled-method experiment runs | `skills/experiment/SKILL.md` | immediate run, status, stop, comparison and explicit audit |
-| `/mw-quick`, small bounded changes | `skills/quick/SKILL.md` | direct work with relevant checks |
-| `/mw-init` | `skills/init/SKILL.md` | inventory, module coverage, project brief |
-| `/mw-plan` | `skills/plan/SKILL.md` | necessary clarification and frozen plan |
-| `/mw-run` | `skills/run/SKILL.md` | task-sized execution, evidence, mode-aware review, acceptance |
-| `/mw-status` | `skills/status/SKILL.md` | read-only progress |
-| `/mw-stop` | `skills/stop/SKILL.md` | coordinated pause and recovery record |
-| `/mw-debug` | `skills/debug/SKILL.md` | diagnosis and a focused queued fix |
-| `/mw-cycle` | `skills/cycle/SKILL.md` | incremental brief refresh and cycle archive |
+| `/mw-quick`, coding, bug fixes, docs/config edits | `skills/quick/SKILL.md` | direct autonomous edits, targeted checks, VSP Git workflow |
+| `/mw-plan`, design before coding | `skills/plan/SKILL.md` | concise Markdown plan in chat (optional `.mary-workflow/plan.md`) |
+| `/mw-context`, new session handoff | `skills/context/SKILL.md` | progressive `AGENTS.md` / `CLAUDE.md` / `.mary-workflow/handoff.md` |
+| `/mw-experiment`, local settled-method runs | `skills/experiment/SKILL.md` | immediate run, status, stop, compare, or autonomous `exp/*` loop |
+| `/mw-cluster`, scarce GPUs or multi-server GPU/FPGA jobs | `skills/cluster/SKILL.md` | Hub-and-Spoke (`komeijisuika` -> `genesis`/`ark`/`enoch`/`shinar`) probe, sync, run, relay |
+
+### Independent Content Entries
+
+| Request | Skill | Result |
+| --- | --- | --- |
 | `/mw-learn` | `skills/lecture-learning/SKILL.md` | Slide to Lecture, raw transcript, classroom additions |
 | `/mw-exam`, `/mw-review` | `skills/exam-review/SKILL.md` | chapter/exam review, self-tests, Mistake Log |
 | `/slide-learning` | `skills/slide-to-lecture/SKILL.md` | source-grounded slide notes |
@@ -40,12 +40,8 @@ For precise image/PDF crops load `skills/roundtrip-screenshot/SKILL.md` when nee
 
 ## Independent scenes
 
-Paper state remains `paper_state_schema: 1` under `.mary-research/papers/`. Source locators, parse quality, downstream invalidation, slide compilation/render checks, and the append-only quiz hash chain stay authoritative for paper work. Paper actions do not require milestone initialization or run authorization. Read the paper skill and its content contracts; delegate bounded content work while the main agent owns paper state and external writes.
+Paper state remains `paper_state_schema: 1` under `.mary-research/papers/`. Course learning, exam review, and Notion operations follow their own domain checklists and read-back rules directly.
 
-Course learning and exam review normally run directly with local content deliverables and their content checklists. Explicit staged projects or already-bound course tasks use the formal lifecycle. Preserve raw sources and transcripts; do not invent missing lecture material or classify notes as code. Notion operations remain independent, require actual connector capability, and retain fetch-before-write and read-back verification. Workers can prepare content or gather evidence; the main agent performs authorized external mutations and Git writes.
+## Generated surfaces
 
-## Versioned sources and upgrades
-
-Skills and shared references are maintained sources. `commands/*.md` are generated from subskills; `.mary-workflow/prompts/*.md` are generated from `references/phases/*.md`. Run `python scripts/mw_surfaces.py --check` to detect drift, or omit `--check` to regenerate. Do not hand-edit generated surfaces.
-
-A project pins its runtime and prompt compatibility together. Generated project prompts are a versioned copy, not an independently maintained policy source; use the pinned bundle consistently. Ordinary init preserves an existing bundle. Use `mary_workflow.py migrate` to preview a 2.1 state migration and `migrate --apply` to apply it with backup. Use `upgrade` / `upgrade --apply` for explicit bundle upgrades. Do not reset a project merely to upgrade.
+`commands/*.md` are generated from `skills/*/SKILL.md`. Run `python scripts/mw_surfaces.py --check` to detect drift, or omit `--check` to regenerate. Do not hand-edit `commands/*.md`.

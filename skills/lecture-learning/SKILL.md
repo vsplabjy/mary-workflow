@@ -46,7 +46,7 @@ Sync useful English terms to English learning. Put exam points and common mistak
 
 ## Execution
 
-Use the course route in [shared task policy](../../references/task-policy.md); it owns direct versus formal execution and authorization.
+Follow [shared task policy](../../references/task-policy.md).
 
 ## Delivery Checklist
 

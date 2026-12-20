@@ -28,7 +28,6 @@ from mw_paper import (  # noqa: E402
     read_paper_state,
     resolve_paper_id,
 )
-from mary_workflow import default_state as default_workflow_state  # noqa: E402
 from mw_paper_sources import sha256_file  # noqa: E402
 from tests.paper_read_helpers import (  # noqa: E402
     write_read_fixture,
@@ -148,9 +147,6 @@ class PaperStateTests(unittest.TestCase):
         self.assertEqual(same["paper_id"], self.paper_id)
         with self.assertRaises(PaperError):
             create_paper(self.project, self.source, fingerprint("2"), self.paper_id)
-
-        workflow_state = default_workflow_state(self.project)
-        self.assertFalse(any(path.startswith(".mary-research/") for path in workflow_state["project_inventory"]))
 
     def test_dependency_gate_rejects_summary_before_read(self) -> None:
         with self.assertRaises(SystemExit) as context:
@@ -305,7 +301,6 @@ class PaperCliAndSurfaceTests(unittest.TestCase):
         self.tempdir = tempfile.TemporaryDirectory()
         self.project = Path(self.tempdir.name)
         self.script = REPO_ROOT / "scripts/mw_paper.py"
-        self.workflow_script = REPO_ROOT / "scripts/mary_workflow.py"
 
     def tearDown(self) -> None:
         self.tempdir.cleanup()
@@ -399,34 +394,6 @@ class PaperCliAndSurfaceTests(unittest.TestCase):
         self.assertIn("slides.tex", contract)
         self.assertIn("quiz-log.md", contract)
         self.assertEqual(manifest["version"], "3.0.0")
-
-    def test_mw_init_reset_does_not_delete_paper_workspaces(self) -> None:
-        self.run_cli(
-            "create",
-            "--source",
-            "https://arxiv.org/abs/2501.00002v1",
-            "--fingerprint",
-            fingerprint("4"),
-        )
-        subprocess.run(
-            [sys.executable, str(self.workflow_script), "init"],
-            cwd=self.project,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-        subprocess.run(
-            [sys.executable, str(self.workflow_script), "init", "--reset"],
-            cwd=self.project,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-
-        state = read_paper_state(self.project, "arxiv-2501.00002v1")
-        self.assertEqual(state["source"]["fingerprint"], fingerprint("4"))
 
 
 if __name__ == "__main__":

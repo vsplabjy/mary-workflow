@@ -1,37 +1,41 @@
 ---
 name: experiment
-description: Start, observe, stop, compare or explicitly audit experiments without milestone initialization or pre-launch repository hashes. Use /mw-experiment or when the user has settled the method and asks to run a configuration or experiment immediately.
+description: Start, observe, stop, compare, or iterate settled-method experiments without pre-launch repository hashes. Use /mw-experiment locally, or route to /mw-cluster when GPUs are scarce across genesis/ark/enoch/shinar.
 ---
 
 # Mary experiments
 
-Shared rules: [task policy](../../references/task-policy.md).
+Shared rules: [task policy](../../references/task-policy.md) and [VSP Git contract](../../references/git-contract.md).
 
-Read [experiment contract](../../references/experiment-contract.md). Use `scripts/mw_experiment.py` from the installed Mary skill, or an explicitly upgraded project bundle that contains it. This independent runtime does not read milestone state, verify a bundle, or bind SDD. Do not wrap experiments in `run_validation`.
+## Choose local vs. cross-server
 
-## Start promptly
+- **Local host** (single server where you already are): read [experiment contract](../../references/experiment-contract.md) and use `scripts/mw_experiment.py`.
+- **Cross-server / scarce GPUs / multi-host sweeps** (from Hub `komeijisuika` to `genesis`, `ark`, `enoch`, `shinar`, `eden`, `tubal`): load [cluster skill](../cluster/SKILL.md) and [cluster contract](../../references/cluster-contract.md) and use `scripts/mw_cluster.py` instead of pretending a local PID owns remote work.
 
-Reuse the agreed method, command, configuration, inputs, output convention, resource allocation and budget. A request to run is execution authorization; ask only for necessary missing information. If the method is settled, do not research it again or create proposal/design/tasks, a full brief, worker dispatches or review gates. A stopped run stays stopped until a new run is explicitly authorized. An independent experiment does not accept, resume or complete an existing strict milestone.
+## Start promptly (local runner)
 
-Check only the named entry/config/input paths, actual known resource conflicts, the stop request and duplicate run. Skip recursive data scans, repository/checkpoint SHA-256, full tests, environment dumps and repeated smoke runs. Read existing evidence once when needed. Changing only seed, LR or step count in a working recipe does not justify another pilot. When an actual implementation change warrants a targeted syntax/shape check, keep it bounded; prefer the first real training step over a separate reload. The preparation budget is 10 seconds for optional checks, not permission to overlook a real conflict.
-
-Resolve argv as data, preserving literal arguments. Example (replace paths and resources with the user's actual settings):
+Reuse the agreed method, command, configuration, inputs, output convention, resource allocation and budget. Skip repository/checkpoint SHA-256, full tests, and pre-launch ceremony. Check only named config/input paths, actual resource conflicts, `USER_STOP`, and duplicate run IDs.
 
 ```bash
-python /path/to/mary-workflow/scripts/mw_experiment.py run --config configs/train.yaml --resource GPU-actual-uuid --timeout 3600 -- python train.py --config configs/train.yaml
+python "$MARY_WORKFLOW/scripts/mw_experiment.py" run --config configs/train.yaml --resource GPU-actual-uuid --timeout 3600 -- python train.py --config configs/train.yaml
 ```
 
-Use `--output-dir` only for a new directory, and ensure the training command actually writes there. The runner exports `MARY_RUN_ID` and `MARY_OUTPUT_DIR`; it cannot force arbitrary training code to honor them. It also cannot enforce a timeout on remote jobs submitted by a command. Use the existing scheduler for remote work, with its job ID and native stop operation, rather than pretending a local PID owns that job. Resource claims coordinate this user's Mary experiments on this host; inspect known external ownership before starting a GPU task. The flag alone does not bind CUDA devices.
+- `--` passes literal argv; `--output-dir` must be a new directory (`MARY_RUN_ID` and `MARY_OUTPUT_DIR` are exported).
+- `--resource` coordinates same-user Mary runs on this host; GPU selection belongs in the command/env (`CUDA_VISIBLE_DEVICES`).
+- Report run ID, observed status, and log/output locations immediately; keep detached runs alive after the turn ends.
 
-Report run ID, observed status and log/output locations immediately. The detached supervisor owns the child and exit code; keep the experiment running after the chat ends. Do not mark a live process finished merely to end a workflow turn.
+## Autonomous experiment loops (when authorized)
 
-## Observe and use results
+When the user asks to iterate or optimize an experiment within a budget (inspired by `autoresearch`):
+- Isolate on an `exp/<topic>` Git branch per `references/git-contract.md`.
+- Run bounded trials, compare real finite metrics via `compare`, keep commits that improve verified metrics, and revert or branch away from regressions cleanly.
+- Never exceed compute/time budgets, ignore `USER_STOP`, or commit datasets/large checkpoints to Git.
 
-- `status <run-id>` / `list`: read small records; no scans, hashes or full log rereads. Inspect log tails or incremental metrics only as needed. Healthy runs need no repeated validation. Preserve persistent USER_STOP.
-- `stop <run-id>`: persist the request, terminate the exact recorded process group and preserve logs. Never restart automatically.
-- `compare <run-id> ...`: collect finite scalar values from each run's JSON metrics file. Set `--metrics-file` at launch if the application uses another location; otherwise use `<output-dir>/metrics.json`. Compare actual configs, data split, metric definition and compute budget before making a claim. Missing or NaN values are not successful evaluation.
-- `audit <run-id> --artifact <file> ...`: explicitly hash selected, exited-run files. This records post-run integrity, not launch-time identity, reproducibility or scientific acceptance. Do not recursively audit by default or rerun training to repair missing metadata.
+## Observe, stop, compare, audit
 
-Program exit, result validity, provenance and scientific acceptance are separate. Keep `assessment_status: unreviewed` until the requested domain review exists. A candidate comparison or formal publication may warrant independent review or controlled reproduction; ordinary trials do not each need a verifier.
+- `status <run-id>` / `list`: inspect small records and log tails as needed; preserve `USER_STOP`.
+- `stop <run-id>`: persist `USER_STOP`, terminate the exact recorded process group, preserve logs.
+- `compare <run-id> ...`: read finite JSON scalars (`<output-dir>/metrics.json` or `--metrics-file`); verify configs, splits, and budgets before making claims.
+- `audit <run-id> --artifact <file> ...`: optional post-exit SHA-256 integrity record for selected files.
 
-At the end of an agreed round (success, failure or stop), report in chat: run ID, observed status, key metrics and log/output paths. Create HTML only when the user asks, per the [report contract](../../references/report-contract.md); do not rerun training for presentation. Detached execution does not author reports; deliver at the next authorized completion observation without changing run or assessment state.
+Keep `assessment_status: unreviewed` until metrics and artifacts are evaluated. Report all observed outcomes, metrics, and log paths concisely in chat.
