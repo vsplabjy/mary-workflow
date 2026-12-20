@@ -677,7 +677,7 @@ def build_remote_wrapper_script(*, run_id: str, remote_dir: str, remote_run_dir:
         '  exit 0',
         'fi',
         'printf \'%s\\n\' "$$" > "$RUN_DIR/pid.tmp" && mv "$RUN_DIR/pid.tmp" "$RUN_DIR/pid"',
-        'PGID="$(ps -o pgid= -p $$ 2>/dev/null | tr -d \' \')"',
+        'PGID="$(ps -o pgid= -q $$ 2>/dev/null | tr -d \' \')"',
         'printf \'%s\\n\' "${PGID:-$$}" > "$RUN_DIR/pgid.tmp" && mv "$RUN_DIR/pgid.tmp" "$RUN_DIR/pgid"',
         'date -u +%Y-%m-%dT%H:%M:%SZ > "$RUN_DIR/started_at.tmp" && mv "$RUN_DIR/started_at.tmp" "$RUN_DIR/started_at"',
         f"export MARY_RUN_ID={shlex.quote(run_id)}",
@@ -1138,13 +1138,18 @@ def stop_remote_run(project: Path, run_id: str, *, config_path: Path | None = No
         'case "$PID:$PGID" in *[!0-9:]*) exit 47 ;; esac\n'
         'if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then\n'
         '  grep -Fzqx -- "$RUN_DIR/run.sh" "/proc/$PID/cmdline" || exit 47\n'
-        '  [ "$(ps -o pgid= -p "$PID" | tr -d " ")" = "$PGID" ] || exit 47\n'
+        '  [ "$(ps -o pgid= -q "$PID" | tr -d " ")" = "$PGID" ] || exit 47\n'
         'else PID=""; PGID=""; fi\n'
         # GNU timeout creates a separate group for the timed command.
         'GROUPS_TO_STOP="$PGID"\n'
         'if [ -n "$PID" ]; then\n'
-        '  TIMED=$(ps -o pid=,pgid=,comm= --ppid "$PID" | awk \'$1==$2 && $3=="timeout" {print $1}\')\n'
-        '  GROUPS_TO_STOP="$PGID $TIMED"\n'
+        # On shared hosts ps --ppid scans every process and can outlive a short trial.
+        '  for child in $(cat "/proc/$PID/task/$PID/children" 2>/dev/null); do\n'
+        '    read -r id comm state parent group rest < "/proc/$child/stat" || continue\n'
+        '    if [[ "$comm" == "(timeout)" && "$parent" == "$PID" && "$id" == "$group" ]]; then\n'
+        '      GROUPS_TO_STOP="$GROUPS_TO_STOP $group"\n'
+        '    fi\n'
+        '  done\n'
         'fi\n'
         'for group in $GROUPS_TO_STOP; do kill -TERM -- "-$group" 2>/dev/null || true; done\n'
         'for group in $GROUPS_TO_STOP; do\n'
