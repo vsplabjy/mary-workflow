@@ -32,8 +32,8 @@ This is the maintained source for process selection, AI autonomy, VSP Git collab
 
 Read persisted context progressively before broad file exploration:
 1. Repository-root `AGENTS.md` or `CLAUDE.md` (if present).
-2. Relevant project lessons or negative results when they could affect the decision (see `skills/context/SKILL.md`).
-3. Plain Markdown `.mary-workflow/handoff.md` (if present) via `skills/context/SKILL.md`.
+2. For takeover, linked worktrees or parallel tasks, follow `skills/context/SKILL.md` to recover and checkpoint explicit handoffs. Read the relevant `.mary-workflow/handoff.md` when present.
+3. Look up relevant lessons or negative results when they could affect the decision.
 
 Keep workflow-only logs, handoff notes, experiment runs, cluster manifests, and research state inside the exact ignored directories `/.mary-workflow/`, `/.mary-workflow-worker/`, `/.mary-research/`, and `/.vspi/` (via `mw_runtime.ensure_workflow_gitignore`). Never broadly ignore product `reports/`, `outputs/`, `docs/`, or `openspec/`.
 
