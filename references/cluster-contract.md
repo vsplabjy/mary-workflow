@@ -38,13 +38,13 @@ Refer to [VSP Servers Overview](https://vsplab.cn/kb/servers/overview/) for curr
 
 Shared-server rules:
 1. Always probe GPUs/FPGAs, system load, and disk space before dispatching heavy runs.
-2. Only terminate your own processes (`mw_cluster.py stop` targets only the recorded run's `pgid`/tmux session).
+2. Only terminate your own processes (`mw_cluster.py stop` checks the recorded wrapper and process group).
 3. Never fill system `/` or `ark`'s home quota with checkpoints; write large outputs to fast scratch (`/scratch`, `/lv01`, `/lv02`).
 
 ## Four Sync & Relay Patterns
 
 1. **Git-first code sync (Preferred for reproducibility)**: Commit working changes on a `feature/*` or `exp/*` branch per [git-contract.md](git-contract.md), push to GitLab/GitHub, and run `mw_cluster.py sync --mode git` so each spoke fetches and checks out the exact commit SHA (or uses a clean branch).
-2. **Hub-to-Spoke `rsync` sync (Fast iteration)**: Run `mw_cluster.py sync --mode rsync` to push the local working tree directly to the spoke, excluding `.git/`, `.mary-workflow/`, `.mary-workflow-worker/`, `.mary-research/`, `.vspi/`, `__pycache__/`, `.venv/`, and `node_modules/` by default.
+2. **Hub-to-Spoke rsync**: `sync --mode rsync` and `run --sync rsync` send tracked regular working files, including unstaged edits. Name extra files individually with repeatable `--include-file`. Outside Git only named files are eligible. Default filters exclude Mary records, common credentials and caches. Inspect `sync --dry-run` for sensitive tracked data. This selective copy skips symlinks and does not remove stale files. Prefer a fresh directory or exact Git checkout for comparisons. Explicit artifact push/pull/relay are separate operations.
 3. **Shared NAS datasets**: When running across `genesis`, `ark`, `enoch`, and `eden`, read shared datasets directly from `/mnt/dataset` (or `/datasets` on `genesis`) instead of copying datasets through the Hub.
 4. **Spoke-to-Spoke Artifact Relay (`relay`)**: Because Spoke A cannot talk to Spoke B, transfer checkpoints or build artifacts through the Hub:
    - `--mode stream`: streams `ssh A tar | ssh B tar` via Hub memory with zero Hub disk footprint (checks both remote exit codes).
@@ -53,7 +53,9 @@ Shared-server rules:
 ## Detached Execution, Persistence & Honest Scope
 
 - **Hub manifests**: Every run is recorded exclusively at `.mary-workflow/cluster/runs/<run-id>.json` (already gitignored by `/.mary-workflow/`).
-- **Spoke runner**: `mw_cluster.py run` writes a self-contained POSIX wrapper `run.sh` into `<remote_dir>/.mary-cluster/<run-id>/`, exports `MARY_RUN_ID`, `MARY_OUTPUT_DIR`, and `CUDA_VISIBLE_DEVICES` (when `--gpu` is set), honors `USER_STOP`, captures `stdout.log` / `stderr.log`, records `pid` and `pgid`, and atomically writes `exit_code` and `ended_at`.
+- **Lost replies**: Before SSH dispatch the Hub saves a unique launch ID. An ambiguous reply leaves a queryable run. Check `status <run-id>` before any retry. A missing or mismatched launch ID cannot establish an outcome. No automatic restart.
+- **Source**: `local_commit` describes the Hub. New records use `remote_commit` (also `git_commit`) and `remote_dirty` from the spoke at launch. Missing Git metadata stays null, including on a fresh rsync destination. Older manifests used `git_commit` for the Hub. No field proves data or environment identity.
+- **Spoke runner**: `mw_cluster.py run` writes a self-contained Bash wrapper `run.sh` into `<remote_dir>/.mary-cluster/<run-id>/`, exports `MARY_RUN_ID`, `MARY_OUTPUT_DIR`, and `CUDA_VISIBLE_DEVICES` (when `--gpu` is set), honors `USER_STOP`, captures `stdout.log` / `stderr.log`, records `pid` and `pgid`, and atomically writes `exit_code` and `ended_at`.
 - **Detached launchers**: Prefers `tmux` (`mw-<run-id>` session) so runs survive SSH disconnects and the user can attach interactively (`ssh <node> -t "tmux attach -t mw-<run-id>"`); automatically falls back to `nohup setsid` when `tmux` is absent.
 - **Honest status semantics**: `status` queries remote evidence. If SSH is unreachable, it preserves/reports `unreachable` observation and **never** fabricates completion. Process exit `0` sets `execution_status: "completed"` while leaving `assessment_status: "unreviewed"` until metrics/artifacts are inspected.
 - **Workload boundary**: Designed for multi-server parallel sweeps, ablations, multi-seed runs, and cross-host pipelines (e.g., train on `genesis`/`enoch`, evaluate on `ark`, compile/run FPGA on `shinar`). Tightly coupled multi-node NCCL DDP requires direct inter-node networking and is **not** supported across isolated spokes.

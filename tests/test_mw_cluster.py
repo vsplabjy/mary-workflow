@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
+import shutil
 import unittest
 from unittest import mock
 
@@ -310,8 +312,12 @@ class ClusterExecutionAndRelayTests(unittest.TestCase):
         with mock.patch("mw_cluster.run_ssh", side_effect=fake_run_ssh), \
                 mock.patch("mw_cluster.run_rsync", side_effect=fake_run_rsync), \
                 mock.patch("pathlib.Path.home", return_value=self.fake_home):
+            subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+            (self.project / "train.py").touch()
+            subprocess.run(["git", "add", "train.py"], cwd=self.project, check=True)
             res_rsync = cluster.sync_code(self.project, "genesis", mode="rsync")
             self.assertEqual(res_rsync["remote_dir"], f"~/scratch/{self.project.name}")
+            self.assertEqual(rsync_calls[0]["files"], ["train.py"])
             self.assertIn(".git/", rsync_calls[0]["excludes"])
             self.assertIn(".mary-workflow/", rsync_calls[0]["excludes"])
 
@@ -328,6 +334,91 @@ class ClusterExecutionAndRelayTests(unittest.TestCase):
             self.assertFalse(rsync_calls[1]["dst"].startswith("ark:"))
             self.assertTrue(rsync_calls[2]["dst"].startswith("ark:"))
             self.assertFalse(rsync_calls[2]["src"].startswith("genesis:"))
+
+    @unittest.skipUnless(shutil.which("rsync"), "requires rsync")
+    def test_code_sync_selects_tracked_worktree_and_named_files_only(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        (self.project / ".gitignore").write_text("pictures/\n.env\n")
+        (self.project / "pictures").mkdir()
+        (self.project / "pictures/private.jpg").touch()
+        for name in ("train.py", ".env", "extra config", "other", "secret.pem"):
+            (self.project / name).touch()
+        subprocess.run(["git", "add", "-f", "train.py", ".env", "secret.pem"],
+                       cwd=self.project, check=True)
+        (self.project / "train.py").write_text("modified")
+        dst = self.base / "copy"
+        files = cluster.code_files(self.project, ["extra config"])
+        result = cluster.run_rsync(f"{self.project}/", f"{dst}/", files=files,
+                                   excludes=cluster.DEFAULT_RSYNC_EXCLUDES)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({p.name for p in dst.iterdir()}, {"train.py", "extra config"})
+        self.assertEqual((dst / "train.py").read_text(), "modified")
+        for bad in ("pictures", "../escape", "/tmp"):
+            with self.assertRaises(ValueError):
+                cluster.code_files(self.project, [bad])
+
+    def local_shell(self, cfg, command, stdin_text=None, **kwargs):
+        proc = subprocess.run(["bash", "-c", command], input=stdin_text, text=True,
+                              capture_output=True, timeout=5)
+        if getattr(self, "lose_reply", False) and stdin_text and "cat <<'" in stdin_text:
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            raise subprocess.TimeoutExpired("lost acknowledgement", 30)
+        return proc
+
+    def test_stop_reaches_timed_child_group(self):
+        spoke = self.base / "spoke"
+        spoke.mkdir()
+        with mock.patch.object(cluster, "run_ssh", side_effect=self.local_shell), \
+                mock.patch("pathlib.Path.home", return_value=self.fake_home):
+            rec = cluster.start_remote_run(self.project, "ark",
+                ["bash", "-c", "touch ready; sleep 0.6; touch survived"],
+                remote_dir=str(spoke), launcher="nohup", timeout=5)
+            for _ in range(100):
+                if (spoke / "ready").exists():
+                    break
+                time.sleep(.02)
+            self.assertTrue((spoke / "ready").exists())
+            stopped = cluster.stop_remote_run(self.project, rec["run_id"])
+            self.assertEqual(stopped["execution_status"], "stopped", stopped)
+            time.sleep(.7)
+            self.assertFalse((spoke / "survived").exists())
+
+    def test_lost_reply_preserves_run_and_recovers_remote_revision(self):
+        spoke = self.base / "spoke"
+        spoke.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=spoke, text=True).strip()
+        git("init", "-q")
+        git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit",
+            "-qm", "spoke", "--allow-empty", "--no-gpg-sign")
+        (spoke / "untracked").touch()
+        self.lose_reply = True
+        with mock.patch.object(cluster, "run_ssh", side_effect=self.local_shell), \
+                mock.patch("pathlib.Path.home", return_value=self.fake_home):
+            with self.assertRaisesRegex(RuntimeError, "lost-run"):
+                cluster.start_remote_run(self.project, "ark", ["printf", "done"],
+                                         remote_dir=str(spoke), launcher="nohup", run_id="lost-run")
+            record, = cluster.list_runs(self.project)
+            self.assertEqual(record["execution_status"], "unknown")
+            with self.assertRaises(FileExistsError):
+                cluster.start_remote_run(self.project, "ark", ["false"], run_id="lost-run")
+            folder = Path(record["remote_run_dir"])
+            for _ in range(100):
+                if (folder / "exit_code").exists():
+                    break
+                time.sleep(.02)
+            recovered, = cluster.status_runs(self.project)
+            self.assertEqual(recovered["execution_status"], "completed", recovered)
+            self.assertEqual(recovered["remote_commit"], git("rev-parse", "HEAD"))
+            self.assertEqual(recovered["git_commit"], recovered["remote_commit"])
+            self.assertIs(recovered["remote_dirty"], True)
+            self.assertEqual(recovered["sync_mode"], "none")
+            self.assertEqual(cluster.tail_logs(self.project, "lost-run")["stdout"].strip(), "done")
+            (folder / "launch_id").write_text("other")
+            mismatch, = cluster.status_runs(self.project, refresh=True)
+            self.assertEqual(mismatch["execution_status"], "unknown")
+            cluster.stop_remote_run(self.project, "lost-run")
+            self.assertFalse((folder / "USER_STOP").exists())
 
     def test_stream_relay_checks_both_pipe_endpoints(self):
         popen_cmds: list[list[str]] = []

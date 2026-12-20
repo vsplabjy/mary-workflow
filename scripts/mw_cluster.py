@@ -78,7 +78,7 @@ DEFAULT_NODES: dict[str, dict[str, Any]] = {
 }
 
 DEFAULT_RSYNC_EXCLUDES = (
-    ".git/",
+    ".git/", ".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed25519",
     ".mary-workflow/",
     ".mary-workflow-worker/",
     ".mary-research/",
@@ -329,8 +329,10 @@ def run_rsync(src: str, dst: str, *, ssh_cmd: str | None = None,
               excludes: tuple[str, ...] | list[str] = (),
               respect_gitignore: bool = False, delete: bool = False,
               dry_run: bool = False, partial: bool = False,
-              timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+              timeout: float | None = None, files: list[str] | None = None) -> subprocess.CompletedProcess[str]:
     cmd = ["rsync", "-az"]
+    if files is not None:
+        cmd.extend(["--from0", "--files-from=-"])
     if partial:
         cmd.append("--partial")
     if delete:
@@ -344,7 +346,8 @@ def run_rsync(src: str, dst: str, *, ssh_cmd: str | None = None,
     for pattern in excludes:
         cmd.extend(["--exclude", pattern])
     cmd.extend(["--", src, dst])
-    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
+    payload = "".join(name + "\0" for name in files) if files is not None else None
+    return subprocess.run(cmd, input=payload, text=True, errors="surrogateescape", capture_output=True, timeout=timeout)
 
 
 def _to_int(value: str) -> int | None:
@@ -551,9 +554,32 @@ def _default_remote_dir(project: Path, node_cfg: dict[str, Any], remote_dir: str
     return f"{base}/{project.name}"
 
 
+def code_files(project: Path, extra: list[str] | None = None) -> list[str]:
+    """Send tracked working copies, plus individually named project files."""
+    git = subprocess.run(["git", "ls-files", "--cached", "-z"], cwd=project,
+                         capture_output=True, timeout=30)
+    if git.returncode and not extra:
+        raise ValueError("Code sync requires Git or explicit --include-file paths.")
+    names = set(os.fsdecode(git.stdout).split("\0")) if not git.returncode else set()
+    names.discard("")
+    for name in extra or ():
+        path = project / name
+        if (Path(name).is_absolute() or ".." in Path(name).parts or
+                path.resolve() != path or not path.is_file()):
+            raise ValueError(f"Expected a file inside the project: {name}")
+        names.add(str(Path(name)))
+    # Never follow a replaced parent symlink into a different source tree.
+    selected = sorted(n for n in names if (project / n).is_file()
+                      and (project / n).resolve() == project / n)
+    if not selected:
+        raise ValueError("No code files selected. Stage files or use --include-file.")
+    return selected
+
+
 def sync_code(project: Path, node: str, *, remote_dir: str | None = None,
               mode: str = "rsync", branch: str | None = None, ref: str | None = None,
               excludes: list[str] | None = None, respect_gitignore: bool = False,
+              include_files: list[str] | None = None,
               delete: bool = False, dry_run: bool = False,
               config_path: Path | None = None, timeout: int = 60) -> dict[str, Any]:
     project = project.resolve()
@@ -562,7 +588,12 @@ def sync_code(project: Path, node: str, *, remote_dir: str | None = None,
     target_dir = _default_remote_dir(project, node_cfg, remote_dir)
     ssh_target = _ssh_target(node_cfg)
 
+    if include_files and mode != "rsync":
+        raise ValueError("--include-file requires rsync")
     if mode == "rsync":
+        if delete:
+            raise ValueError("Refusing --delete with selective code sync.")
+        files = code_files(project, include_files)
         if not dry_run:
             mk = run_ssh(node_cfg, f"mkdir -p {remote_path_expr(target_dir)}", timeout=min(15, timeout))
             if mk.returncode != 0:
@@ -573,7 +604,7 @@ def sync_code(project: Path, node: str, *, remote_dir: str | None = None,
             f"{project}/",
             rsync_remote_spec(ssh_target, target_dir.rstrip("/")) + "/",
             ssh_cmd=ssh_cmd,
-            excludes=all_excludes,
+            excludes=all_excludes, files=files,
             respect_gitignore=respect_gitignore,
             delete=delete,
             dry_run=dry_run,
@@ -655,7 +686,7 @@ def build_remote_wrapper_script(*, run_id: str, remote_dir: str, remote_run_dir:
     if gpu is not None:
         lines.append(f"export CUDA_VISIBLE_DEVICES={shlex.quote(gpu)}")
     if env_cmd:
-        lines.append(env_cmd)
+        lines.extend([env_cmd, 'if [ "$?" -ne 0 ]; then echo 2 > "$RUN_DIR/exit_code"; exit 2; fi'])
     lines.append(
         'cd "$WORK_DIR" || { echo "Missing remote workdir: $WORK_DIR" >&2; '
         'printf "2\\n" > "$RUN_DIR/exit_code.tmp" && mv "$RUN_DIR/exit_code.tmp" "$RUN_DIR/exit_code"; exit 2; }'
@@ -667,7 +698,7 @@ def build_remote_wrapper_script(*, run_id: str, remote_dir: str, remote_run_dir:
             'if command -v timeout >/dev/null 2>&1; then',
             f'  timeout --signal=TERM --kill-after=5 {shlex.quote(timeout_arg)} {cmd_str} >"$RUN_DIR/stdout.log" 2>"$RUN_DIR/stderr.log"',
             'else',
-            f'  {cmd_str} >"$RUN_DIR/stdout.log" 2>"$RUN_DIR/stderr.log"',
+            '  echo "Cannot enforce budget: timeout missing" >"$RUN_DIR/stderr.log"; (exit 127)',
             'fi',
         ])
     else:
@@ -709,6 +740,7 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
                      output_dir: str | None = None, metrics_file: str | None = None,
                      launcher: str = "auto", sync_mode: str = "none",
                      sync_branch: str | None = None, sync_ref: str | None = None,
+                     include_files: list[str] | None = None,
                      timeout: float | None = None, config_path: Path | None = None) -> dict[str, Any]:
     project = project.resolve()
     if not project.is_dir() or not argv:
@@ -719,6 +751,8 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
         validate_gpu_spec(gpu)
     if launcher not in {"auto", "tmux", "nohup"}:
         raise ValueError(f"Unsupported launcher: {launcher}")
+    if include_files and sync_mode != "rsync":
+        raise ValueError("--include-file requires --sync rsync")
     if sync_mode not in {"none", "rsync", "git"}:
         raise ValueError(f"Unsupported sync mode: {sync_mode}")
 
@@ -737,14 +771,47 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
     r_dir.mkdir(parents=True, exist_ok=True)
     record_file = run_record_path(project, run_id)
 
+    record = {
+        "cluster_schema": CLUSTER_SCHEMA,
+        "run_id": run_id,
+        "hub": cfg["hub"],
+        "node": node,
+        "ssh_target": ssh_target,
+        "remote_dir": target_dir,
+        "remote_run_dir": remote_run_dir,
+        "remote_output_dir": remote_output_dir,
+        "metrics_file": remote_metrics,
+        "stdout_log": f"{remote_run_dir}/stdout.log",
+        "stderr_log": f"{remote_run_dir}/stderr.log",
+        "gpu": gpu,
+        "argv": argv,
+        "env_cmd": effective_env,
+        "timeout_seconds": timeout,
+        "launch_id": os.urandom(12).hex(),
+        "local_commit": _local_git_head(project),
+        "remote_commit": None, "remote_dirty": None, "git_commit": None,
+        "sync_mode": sync_mode, "sync_ref": sync_ref, "sync_branch": sync_branch,
+        "include_files": include_files or [],
+        "launcher": None, "tmux_session": None, "attach_cmd": None,
+        "execution_status": "launching",
+        "assessment_status": "unreviewed",
+        "stop_requested": False,
+        "stop_reason": None,
+        "exit_code": None,
+        "reachable": None,
+        "created_at": now(),
+        "updated_at": now(),
+    }
     with workflow_lock(cluster_root(project)):
-        fd = os.open(record_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-        os.close(fd)
+        if record_file.exists():
+            raise FileExistsError(f"Cluster run ID already reserved: {run_id}")
+        _save_run(project, record)
 
+    dispatched = False
     try:
         if sync_mode != "none":
             sync_code(project, node, remote_dir=target_dir, mode=sync_mode,
-                      branch=sync_branch, ref=sync_ref, config_path=config_path)
+                      branch=sync_branch, ref=sync_ref, include_files=include_files, config_path=config_path)
 
         wrapper = build_remote_wrapper_script(
             run_id=run_id,
@@ -768,7 +835,7 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
         if launcher == "tmux":
             launch_block = (
                 f'command -v tmux >/dev/null 2>&1 || {{ echo "tmux not found on remote host" >&2; exit 3; }}\n'
-                f'tmux new-session -d -s {session_q} "$RUN_DIR/run.sh"\n'
+                f'tmux new-session -d -s {session_q} bash "$RUN_DIR/run.sh"\n'
                 f'echo "LAUNCHER=tmux"'
             )
         elif launcher == "nohup":
@@ -779,7 +846,7 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
         else:
             launch_block = (
                 f'if command -v tmux >/dev/null 2>&1; then\n'
-                f'  tmux new-session -d -s {session_q} "$RUN_DIR/run.sh"\n'
+                f'  tmux new-session -d -s {session_q} bash "$RUN_DIR/run.sh"\n'
                 f'  echo "LAUNCHER=tmux"\n'
                 f'else\n'
                 f'  nohup setsid "$RUN_DIR/run.sh" </dev/null >/dev/null 2>&1 &\n'
@@ -791,53 +858,75 @@ def start_remote_run(project: Path, node: str, argv: list[str], *,
             "set -e\n"
             f"RUN_DIR={run_dir_expr}\n"
             f"OUT_DIR={out_dir_expr}\n"
-            'mkdir -p "$RUN_DIR" "$OUT_DIR"\n'
+            f"WORK_DIR={remote_path_expr(target_dir)}\n"
+            'mkdir -p "$(dirname "$RUN_DIR")"\n'
+            'mkdir "$RUN_DIR"\n'
+            f'echo {record["launch_id"]} > "$RUN_DIR/launch_id"\n'
+            'mkdir -p "$OUT_DIR"\n'
+            'if commit=$(git -C "$WORK_DIR" rev-parse --verify HEAD 2>/dev/null); then\n'
+            '  echo "remote_commit=$commit" > "$RUN_DIR/source"\n'
+            '  if changes=$(git -C "$WORK_DIR" status --porcelain -- . ":!.mary-cluster" 2>/dev/null); then\n'
+            '    if [ -n "$changes" ]; then echo remote_dirty=1; else echo remote_dirty=0; fi >> "$RUN_DIR/source"\n'
+            '  fi\n'
+            '  cat "$RUN_DIR/source"\n'
+            'fi\n'
             f"cat <<'{delimiter}' > \"$RUN_DIR/run.sh\"\n"
             f"{wrapper}"
             f"{delimiter}\n"
             'chmod +x "$RUN_DIR/run.sh"\n'
             f"{launch_block}\n"
         )
+        with workflow_lock(cluster_root(project)):
+            current = _load_run(project, run_id)
+            if current["stop_requested"]:
+                current.update(execution_status="stopped", stop_reason="USER_STOP", ended_at=now())
+                _save_run(project, current)
+                return current
+        dispatched = True
         proc = run_ssh(node_cfg, "bash -s", stdin_text=remote_bootstrap, timeout=30)
-        if proc.returncode != 0:
-            raise RuntimeError(f"Remote launch on {node} failed ({proc.returncode}): {proc.stderr.strip()}")
-    except BaseException:
-        record_file.unlink(missing_ok=True)
+        ack = _parse_kv(proc.stdout)
+        if proc.returncode or ack.get("LAUNCHER") not in {"tmux", "nohup"}:
+            raise RuntimeError(f"Remote launch not confirmed ({proc.returncode}): {proc.stderr.strip()}")
+    except BaseException as exc:
+        with workflow_lock(cluster_root(project)):
+            current = _load_run(project, run_id)
+            if current["execution_status"] == "launching":
+                current.update(execution_status="unknown" if dispatched else "failed",
+                               observation=str(exc), updated_at=now())
+                _save_run(project, current)
+        if isinstance(exc, Exception):
+            raise RuntimeError(f"Run {run_id} on {node}: {exc}. Check status {run_id} before retrying.") from exc
         raise
 
-    used_launcher = "tmux" if "LAUNCHER=tmux" in proc.stdout else "nohup"
-    attach_cmd = f"ssh {ssh_target} -t {shlex.quote(f'tmux attach -t {session_name}')}" if used_launcher == "tmux" else None
-    record = {
-        "cluster_schema": CLUSTER_SCHEMA,
-        "run_id": run_id,
-        "hub": cfg["hub"],
-        "node": node,
-        "ssh_target": ssh_target,
-        "remote_dir": target_dir,
-        "remote_run_dir": remote_run_dir,
-        "remote_output_dir": remote_output_dir,
-        "metrics_file": remote_metrics,
-        "stdout_log": f"{remote_run_dir}/stdout.log",
-        "stderr_log": f"{remote_run_dir}/stderr.log",
-        "gpu": gpu,
-        "argv": argv,
-        "env_cmd": effective_env,
-        "timeout_seconds": timeout,
-        "git_commit": _local_git_head(project),
-        "launcher": used_launcher,
-        "tmux_session": session_name if used_launcher == "tmux" else None,
-        "attach_cmd": attach_cmd,
-        "execution_status": "running",
-        "assessment_status": "unreviewed",
-        "stop_requested": False,
-        "stop_reason": None,
-        "exit_code": None,
-        "reachable": True,
-        "created_at": now(),
-        "updated_at": now(),
-    }
-    _save_run(project, record)
-    return record
+    with workflow_lock(cluster_root(project)):
+        current = _load_run(project, run_id)
+        _record_source(current, ack)
+        current["launcher"] = ack["LAUNCHER"]
+        if current["launcher"] == "tmux":
+            current["tmux_session"] = session_name
+            current["attach_cmd"] = f"ssh {ssh_target} -t {shlex.quote(f'tmux attach -t {session_name}')}"
+        if current["execution_status"] == "launching":
+            current.update(execution_status="running", reachable=True, updated_at=now())
+        _save_run(project, current)
+    if current["stop_requested"] and current["execution_status"] not in TERMINAL:
+        return stop_remote_run(project, run_id, config_path=config_path)
+    return current
+
+
+def _record_source(record: dict[str, Any], values: dict[str, Any]) -> None:
+    commit = values.get("remote_commit", "")
+    if re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
+        record["git_commit"] = record["remote_commit"] = commit
+    if values.get("remote_dirty") in {"0", "1"}:
+        record["remote_dirty"] = values["remote_dirty"] == "1"
+
+
+def _check_launch(record: dict[str, Any]) -> str:
+    # Old manifests predate launch IDs. Never adopt another attempt with the same run ID.
+    if not record.get("launch_id"):
+        return ""
+    return (f'if [ "$(cat "$RUN_DIR/launch_id" 2>/dev/null)" != {shlex.quote(record["launch_id"])} ]; then '
+            'echo "Missing or mismatched launch ID" >&2; exit 46; fi\n')
 
 
 def _parse_kv(text: str) -> dict[str, str]:
@@ -859,6 +948,7 @@ def reconcile_remote_status(record: dict[str, Any], obs: dict[str, Any]) -> dict
 
     updated["reachable"] = True
     updated.pop("observation", None)
+    _record_source(updated, obs)
     user_stop = bool(updated.get("stop_requested")) or obs.get("user_stop") == "1"
     if user_stop:
         updated["stop_requested"] = True
@@ -910,6 +1000,8 @@ def _probe_single_run(cfg: dict[str, Any], record: dict[str, Any], *, timeout: i
     script = (
         f"RUN_DIR={run_dir_expr}\n"
         f"SESSION={shlex.quote(session)}\n"
+        + _check_launch(record)
+        + 'if [ -f "$RUN_DIR/source" ]; then cat "$RUN_DIR/source"; fi\n'
         'echo "dir_exists=$([ -d "$RUN_DIR" ] && echo 1 || echo 0)"\n'
         'echo "exit_code=$(cat "$RUN_DIR/exit_code" 2>/dev/null || true)"\n'
         'echo "started_at=$(cat "$RUN_DIR/started_at" 2>/dev/null || true)"\n'
@@ -932,6 +1024,9 @@ def _probe_single_run(cfg: dict[str, Any], record: dict[str, Any], *, timeout: i
         proc = run_ssh(node_cfg, "bash -s", stdin_text=script, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return reconcile_remote_status(record, {"reachable": False, "error": str(exc)})
+    if proc.returncode == 46:
+        return {**record, "reachable": True, "execution_status": "unknown",
+                "observation": proc.stderr.strip(), "updated_at": now()}
     if proc.returncode != 0:
         return reconcile_remote_status(record, {
             "reachable": False,
@@ -974,9 +1069,14 @@ def status_runs(project: Path, run_ids: list[str] | None = None, *,
         workers = min(8, len(to_query))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             updated_list = list(pool.map(lambda rec: _probe_single_run(cfg, rec, timeout=timeout), to_query))
-        for rec in updated_list:
-            _save_run(project, rec)
-            queried_map[rec["run_id"]] = rec
+        for original, rec in zip(to_query, updated_list):
+            with workflow_lock(cluster_root(project)):
+                current = _load_run(project, rec["run_id"])
+                if current == original:
+                    _save_run(project, rec)
+                else:
+                    rec = current  # A concurrent stop/launch takes precedence.
+                queried_map[rec["run_id"]] = rec
     return [queried_map.get(r["run_id"], r) for r in records]
 
 
@@ -992,7 +1092,7 @@ def tail_logs(project: Path, run_id: str, *, stream: str = "both", lines: int = 
     run_dir_expr = remote_path_expr(record["remote_run_dir"])
     want_out = stream in {"stdout", "both"}
     want_err = stream in {"stderr", "both"}
-    script_lines = [f"RUN_DIR={run_dir_expr}"]
+    script_lines = [f"RUN_DIR={run_dir_expr}", _check_launch(record)]
     if want_out:
         script_lines.extend([
             'echo "===STDOUT==="',
@@ -1000,7 +1100,7 @@ def tail_logs(project: Path, run_id: str, *, stream: str = "both", lines: int = 
         ])
     if want_err:
         script_lines.extend([
-            'echo "===STDERR==="',
+            'echo; echo "===STDERR==="',
             f'if [ -f "$RUN_DIR/stderr.log" ]; then tail -n {int(lines)} "$RUN_DIR/stderr.log"; fi',
         ])
     proc = run_ssh(node_cfg, "bash -s", stdin_text="\n".join(script_lines) + "\n", timeout=timeout)
@@ -1017,35 +1117,42 @@ def tail_logs(project: Path, run_id: str, *, stream: str = "both", lines: int = 
 
 def stop_remote_run(project: Path, run_id: str, *, config_path: Path | None = None, timeout: int = 15) -> dict[str, Any]:
     cfg = load_config(project, config_path)
-    record = _load_run(project, run_id)
-    if record.get("execution_status") in TERMINAL:
-        return record
-    record["stop_requested"] = True
-    record["updated_at"] = now()
-    _save_run(project, record)
+    with workflow_lock(cluster_root(project)):
+        record = _load_run(project, run_id)
+        if record.get("execution_status") in TERMINAL:
+            return record
+        record["stop_requested"] = True
+        record["updated_at"] = now()
+        _save_run(project, record)
 
     node_cfg = resolve_node(cfg, record["node"])
     run_dir_expr = remote_path_expr(record["remote_run_dir"])
-    session = record.get("tmux_session") or f"mw-{run_id}"
     script = (
         f"RUN_DIR={run_dir_expr}\n"
-        f"SESSION={shlex.quote(session)}\n"
-        'mkdir -p "$RUN_DIR"\n'
+        + _check_launch(record)
+        + 'mkdir -p "$RUN_DIR"\n'
         'date -u +%Y-%m-%dT%H:%M:%SZ > "$RUN_DIR/USER_STOP"\n'
         'PID="$(cat "$RUN_DIR/pid" 2>/dev/null || true)"\n'
         'PGID="$(cat "$RUN_DIR/pgid" 2>/dev/null || true)"\n'
-        'case "$PGID" in ""|*[!0-9]*) PGID="" ;; esac\n'
-        'case "$PID" in ""|*[!0-9]*) PID="" ;; esac\n'
-        'if [ -n "$PGID" ]; then kill -TERM -"$PGID" 2>/dev/null || true; '
-        'elif [ -n "$PID" ]; then kill -TERM "$PID" 2>/dev/null || true; fi\n'
-        'for _ in 1 2 3 4 5; do\n'
-        '  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then sleep 0.2; else break; fi\n'
-        'done\n'
+        'if [ -f "$RUN_DIR/exit_code" ]; then echo "exit_code=$(cat "$RUN_DIR/exit_code")"; exit 0; fi\n'
+        'case "$PID:$PGID" in *[!0-9:]*) exit 47 ;; esac\n'
         'if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then\n'
-        '  if [ -n "$PGID" ]; then kill -KILL -"$PGID" 2>/dev/null || true; fi\n'
-        '  kill -KILL "$PID" 2>/dev/null || true\n'
+        '  grep -Fzqx -- "$RUN_DIR/run.sh" "/proc/$PID/cmdline" || exit 47\n'
+        '  [ "$(ps -o pgid= -p "$PID" | tr -d " ")" = "$PGID" ] || exit 47\n'
+        'else PID=""; PGID=""; fi\n'
+        # GNU timeout creates a separate group for the timed command.
+        'GROUPS_TO_STOP="$PGID"\n'
+        'if [ -n "$PID" ]; then\n'
+        '  TIMED=$(ps -o pid=,pgid=,comm= --ppid "$PID" | awk \'$1==$2 && $3=="timeout" {print $1}\')\n'
+        '  GROUPS_TO_STOP="$PGID $TIMED"\n'
         'fi\n'
-        'if command -v tmux >/dev/null 2>&1; then tmux kill-session -t "$SESSION" 2>/dev/null || true; fi\n'
+        'for group in $GROUPS_TO_STOP; do kill -TERM -- "-$group" 2>/dev/null || true; done\n'
+        'for group in $GROUPS_TO_STOP; do\n'
+        '  for _ in 1 2 3 4 5; do\n'
+        '    kill -0 -- "-$group" 2>/dev/null || break; sleep 0.2\n'
+        '  done\n'
+        '  kill -KILL -- "-$group" 2>/dev/null || true\n'
+        'done\n'
         'echo "exit_code=$(cat "$RUN_DIR/exit_code" 2>/dev/null || true)"\n'
         'echo "ended_at=$(cat "$RUN_DIR/ended_at" 2>/dev/null || true)"\n'
     )
@@ -1227,7 +1334,9 @@ def compare_runs(project: Path, run_ids: list[str], *, config_path: Path | None 
         node_cfg = resolve_node(cfg, record["node"])
         metrics_expr = remote_path_expr(record["metrics_file"])
         cmd = (
-            f'if [ -f {metrics_expr} ]; then '
+            f'RUN_DIR={remote_path_expr(record["remote_run_dir"])}\n'
+            + _check_launch(record)
+            + f'if [ -f {metrics_expr} ]; then '
             f'SZ=$(wc -c < {metrics_expr} | tr -d " "); '
             f'if [ "$SZ" -gt {MAX_METRICS_BYTES} ]; then exit 45; fi; '
             f'cat {metrics_expr}; '
@@ -1289,9 +1398,9 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--mode", choices=("rsync", "git"), default="rsync")
     p_sync.add_argument("--branch")
     p_sync.add_argument("--ref")
+    p_sync.add_argument("--include-file", action="append", help="Include one extra project file in rsync")
     p_sync.add_argument("--exclude", action="append", default=[])
     p_sync.add_argument("--respect-gitignore", action="store_true")
-    p_sync.add_argument("--delete", action="store_true")
     p_sync.add_argument("--dry-run", action="store_true")
     p_sync.add_argument("--timeout", type=int, default=60)
 
@@ -1307,6 +1416,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--sync", dest="sync_mode", choices=("none", "rsync", "git"), default="none")
     p_run.add_argument("--sync-branch")
     p_run.add_argument("--sync-ref")
+    p_run.add_argument("--include-file", action="append", help="Include one extra project file in rsync")
     p_run.add_argument("--timeout", type=float)
     p_run.add_argument("command", nargs=argparse.REMAINDER, help="-- executable arg ...")
 
@@ -1381,8 +1491,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.action == "sync":
             res = sync_code(project, args.node, remote_dir=args.remote_dir, mode=args.mode,
-                            branch=args.branch, ref=args.ref, excludes=args.exclude,
-                            respect_gitignore=args.respect_gitignore, delete=args.delete,
+                            branch=args.branch, ref=args.ref, excludes=args.exclude, include_files=args.include_file,
+                            respect_gitignore=args.respect_gitignore,
                             dry_run=args.dry_run, config_path=args.config, timeout=args.timeout)
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
@@ -1393,7 +1503,7 @@ def main(argv: list[str] | None = None) -> int:
                 gpu=args.gpu, env_cmd=args.env_cmd, output_dir=args.output_dir,
                 metrics_file=args.metrics_file, launcher=args.launcher,
                 sync_mode=args.sync_mode, sync_branch=args.sync_branch,
-                sync_ref=args.sync_ref, timeout=args.timeout, config_path=args.config,
+                sync_ref=args.sync_ref, include_files=args.include_file, timeout=args.timeout, config_path=args.config,
             )
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
